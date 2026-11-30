@@ -93,7 +93,7 @@ const pages: NavPageDef[] = [
   { id: 'purchase', label: '购买额度', subtitle: 'Ravenai 官方额度商店', icon: Wallet, section: 'account', tone: 'amber' },
   { id: 'redeem', label: '兑换额度', subtitle: '兑换卡密、活动额度与订阅套餐', icon: Gift, section: 'account', tone: 'coral' },
   { id: 'support', label: '支持工单', subtitle: '技术支持与历史工单对话', icon: MessageSquare, section: 'account', tone: 'emerald' },
-  { id: 'profile', label: '我的账号', subtitle: '个人资料、订阅套餐与邀请返利', icon: UserRound, section: 'account', tone: 'slate' },
+  { id: 'profile', label: '我的账号', subtitle: '个人资料与订阅套餐', icon: UserRound, section: 'account', tone: 'slate' },
 ]
 
 export default function App() {

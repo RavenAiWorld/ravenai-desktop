@@ -242,7 +242,6 @@ export async function setup(page: Page, authenticated = true) {
         if (path === '/redeem') { user.balance += 10; return { message: '兑换成功', type: 'balance', value: 8, bonus_amount: 2, credited_value: 10, new_balance: user.balance } }
         if (path === '/redeem/history') return paged([{ id: 1, type: 'balance', value: 10, used_at: usage.created_at }], url.searchParams)
         if (path === '/subscriptions/summary') return { active_count: 1, subscriptions: [{ id: 1, group_name: group.name, status: 'active', daily_progress: 25, weekly_progress: 16, monthly_progress: 8, expires_at: '2026-12-26T12:00:00Z' }] }
-        if (path === '/user/aff') return { aff_code: 'qa-code', aff_count: 3, aff_quota: 2, aff_history_quota: 10, effective_rebate_rate_percent: 10, invitees: [] }
         if (path === '/user' && method === 'PUT') { Object.assign(user, body); return user }
         if (path === '/support-tickets' && method === 'POST') { const item = { ...ticket, ...body, id: records.tickets.length + 1 }; records.tickets.push(item); return { id: item.id } }
         if (path === '/support-tickets') return paged(records.tickets, url.searchParams)

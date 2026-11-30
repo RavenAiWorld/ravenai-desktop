@@ -135,21 +135,22 @@ jobs:
           else
             gh release create "$TAG" -R "$GH_REPO" dist-release/* --title "Ravenai Desktop $TAG" --latest
           fi
-          python3 - "$TAG" <<'PY'
+          VERSION="${TAG#v}"
+          python3 - "$TAG" "$VERSION" <<'PY'
           import pathlib, sys
-          tag = sys.argv[1]
+          tag, version = sys.argv[1:]
           sums = pathlib.Path("dist-release/SHA256SUMS.txt").read_text().strip()
           notes = (
-              f"Ravenai Desktop v1.00 ({tag}) · Windows & macOS 全平台正式版\n\n"
-              "- Windows (x64): Ravenai_1.0.0_x64-setup.exe（支持自动检测更新与一键静默升级）\n"
-              "- macOS (Apple Silicon M1/M2/M3/M4): Ravenai_1.0.0_aarch64.dmg\n"
-              "- macOS (Intel x64): Ravenai_1.0.0_x64.dmg\n"
-              "- 核心功能：模型广场实时 TPS、渠道 6h 监测、GPT分组降智检测、模型指纹检测、API 密钥与用量分析、内置 Nova 生图平台、生态应用推荐\n"
-              "- 安全加固：更新安装强制校验 SHA256（缺失或异常直接拒绝安装）、插件 API 密钥迁移至系统加密凭据库、Nova 前端依赖零已知漏洞\n"
-              "- macOS 首次打开提示：未签名安装包若提示「已损坏」，在终端执行 xattr -cr /Applications/Ravenai.app 后即可打开\n\n"
+              f"# Ravenai Desktop {tag}\n\n"
+              f"- Windows (x64): `Ravenai_{version}_x64-setup.exe` (automatic updates and SHA256 verification)\n"
+              f"- macOS (Apple Silicon): `Ravenai_{version}_aarch64.dmg`\n"
+              f"- macOS (Intel): `Ravenai_{version}_x64.dmg`\n"
+              "- Removed the personal invitation rebate screen and its account API calls.\n"
+              "- Existing account, subscription, and authentication workflows remain available.\n"
+              "- macOS unsigned installer note: run `xattr -cr /Applications/Ravenai.app` if Gatekeeper reports the app as damaged.\n\n"
               "SHA256SUMS:\n"
               f"{sums}\n"
           )
           pathlib.Path("release-notes.md").write_text(notes, encoding="utf-8")
           PY
-          gh release edit "$TAG" -R "$GH_REPO" --title "Ravenai Desktop v1.00 ($TAG)" --notes-file release-notes.md
+          gh release edit "$TAG" -R "$GH_REPO" --title "Ravenai Desktop $TAG" --notes-file release-notes.md

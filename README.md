@@ -1,4 +1,4 @@
-# Ravenai Desktop (`v1.00` / `v1.0.0`)
+# Ravenai Desktop (`v1.0.1`)
 
 Independent Windows desktop client for [Ravenai (ravenaiworld.org)](https://ravenaiworld.org) built with **Tauri 2, Rust, and React**.
 
@@ -13,6 +13,7 @@ Independent Windows desktop client for [Ravenai (ravenaiworld.org)](https://rave
 - **Built-in Nova 3.4.0 Image Studio**: Local bundled image creation, editing, and asset library connected via scoped native streaming bridge.
 - **Ecosystem App Recommendations (`应用推荐`)**: Quick setup guides & official links for **Codex++**, **Cockpit Tools**, **CC Switch**, and **CodexHost**.
 - **Built-in Auto & Manual Updater (`版本与更新`)**: Startup update check toggle, top update reminder banner, manual check, real-time download progress, SHA256 verification, silent one-click upgrade + relaunch, and GitHub Releases manual download.
+- **Account & Subscriptions**: Profile and subscription management without the removed personal invitation rebate feature.
 
 ## Build & Verify
 

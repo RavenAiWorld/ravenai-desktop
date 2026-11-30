@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowUpRight, Gift, LogOut, Percent, ShieldCheck, Users, Wallet } from 'lucide-react'
-import { api, date, money, site, useApi } from './native'
+import { ArrowUpRight, LogOut, ShieldCheck } from 'lucide-react'
+import { api, date, site, useApi } from './native'
 import type { User } from './types'
-import { Badge, CopyButton, Empty, ErrorMessage, Field, KeyValue, Loading, useAction, useNotice } from './ui'
+import { Badge, Empty, ErrorMessage, Field, KeyValue, Loading, useAction, useNotice } from './ui'
 
 interface Subscription {
   id: number
@@ -16,16 +16,6 @@ interface Subscription {
   days_remaining: number | null
 }
 
-interface Affiliate {
-  aff_code: string
-  aff_count: number
-  aff_quota: number
-  aff_frozen_quota: number
-  aff_history_quota: number
-  effective_rebate_rate_percent: number
-  invitees: { user_id: number; username: string; email: string; total_rebate: number }[]
-}
-
 export default function Profile({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [name, setName] = useState(user.username)
   const [tab, setTab] = useState('profile')
@@ -36,7 +26,6 @@ export default function Profile({ user, onLogout }: { user: User; onLogout: () =
     '/subscriptions/summary',
     tab === 'subscriptions',
   )
-  const aff = useApi<Affiliate>('/user/aff', tab === 'invite')
 
   return (
     <>
@@ -61,7 +50,6 @@ export default function Profile({ user, onLogout }: { user: User; onLogout: () =
         {[
           ['profile', '账号资料'],
           ['subscriptions', '我的订阅'],
-          ['invite', '邀请返利'],
         ].map(([id, text]) => (
           <button
             key={id}
@@ -183,115 +171,6 @@ export default function Profile({ user, onLogout }: { user: User; onLogout: () =
         </>
       )}
 
-      {tab === 'invite' && (
-        <>
-          <ErrorMessage error={aff.error} retry={() => aff.refetch()} />
-          {aff.isPending ? (
-            <Loading label="正在加载返利数据" />
-          ) : (
-            aff.data && (
-              <>
-                <div className="metrics-grid">
-                  <div className="metric-card">
-                    <div className="metric-top">
-                      <span className="metric-label">邀请人数</span>
-                      <span className="metric-icon">
-                        <Users size={15} />
-                      </span>
-                    </div>
-                    <strong className="metric-value">{aff.data.aff_count}</strong>
-                  </div>
-                  <div className="metric-card featured">
-                    <div className="metric-top">
-                      <span className="metric-label">可转入余额</span>
-                      <span className="metric-icon">
-                        <Wallet size={15} />
-                      </span>
-                    </div>
-                    <strong className="metric-value">{money(aff.data.aff_quota)}</strong>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-top">
-                      <span className="metric-label">累计返利</span>
-                      <span className="metric-icon">
-                        <Gift size={15} />
-                      </span>
-                    </div>
-                    <strong className="metric-value">{money(aff.data.aff_history_quota)}</strong>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-top">
-                      <span className="metric-label">返利比例</span>
-                      <span className="metric-icon">
-                        <Percent size={15} />
-                      </span>
-                    </div>
-                    <strong className="metric-value">{aff.data.effective_rebate_rate_percent}%</strong>
-                  </div>
-                </div>
-
-                <div className="card card-pad" style={{ marginBottom: 18 }}>
-                  <div className="kv-group" style={{ marginBottom: 0 }}>
-                    <KeyValue label="邀请码">
-                      <code>{aff.data.aff_code}</code>
-                      <CopyButton text={aff.data.aff_code} />
-                    </KeyValue>
-                    <KeyValue label="邀请链接">
-                      <code>{`https://ravenaiworld.org/register?aff=${encodeURIComponent(aff.data.aff_code)}`}</code>
-                      <CopyButton
-                        text={`https://ravenaiworld.org/register?aff=${encodeURIComponent(aff.data.aff_code)}`}
-                      />
-                    </KeyValue>
-                  </div>
-                  <div className="form-actions">
-                    <button
-                      className="primary"
-                      disabled={action.busy || aff.data.aff_quota <= 0}
-                      onClick={() =>
-                        action.run(async () => {
-                          await api('/user/aff/transfer', 'POST')
-                          await cache.invalidateQueries()
-                          notice('返利已转入余额')
-                        })
-                      }
-                    >
-                      转入账号余额
-                    </button>
-                  </div>
-                </div>
-
-                <div className="table-card">
-                  <div className="card-header">
-                    <h2>邀请记录</h2>
-                  </div>
-                  {aff.data.invitees.length ? (
-                    <div className="table-scroll">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>用户</th>
-                            <th className="right">累计返利</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {aff.data.invitees.map(item => (
-                            <tr key={item.user_id}>
-                              <td>{item.username || item.email}</td>
-                              <td className="right mono numeric">{money(item.total_rebate)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <Empty title="暂无邀请记录" detail="分享你的专属邀请链接，好友充值即可获得返利。" />
-                  )}
-                </div>
-              </>
-            )
-          )}
-        </>
-      )}
     </>
   )
 }

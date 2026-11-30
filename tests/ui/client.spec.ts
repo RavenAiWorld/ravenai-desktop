@@ -59,6 +59,19 @@ test('all primary screens render, resize, and preserve an independent desktop la
   expect(errors).toEqual([])
 })
 
+test('account keeps profile and subscriptions without requesting removed referral APIs', async ({ page }) => {
+  await setup(page); await page.goto('/')
+  await page.getByRole('navigation', { name: '主要导航' }).getByRole('button', { name: '我的账号', exact: true }).click()
+  await expect(page.getByRole('button', { name: '账号资料', exact: true })).toBeVisible()
+  await expect(page.getByText('邀请返利', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '我的订阅', exact: true }).click()
+  await expect(page.getByRole('button', { name: '查看订阅套餐', exact: true })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  const paths = await page.evaluate(() => (window as any).qa.calls.map((call: any) => call.args?.path || ''))
+  expect(paths.filter((path: string) => path.startsWith('/user/aff'))).toEqual([])
+  await page.screenshot({ path: 'qa-results/account-no-referral.png' })
+})
+
 test('key create, edit, setup drawer, and delete require the expected form and confirmation', async ({ page }) => {
   await setup(page); await page.goto('/')
   await page.getByRole('navigation', { name: '主要导航' }).getByRole('button', { name: 'API 密钥', exact: true }).click()
