@@ -446,7 +446,20 @@ export default function App() {
                   </div>
                   <div className="brand-meta">
                     <span className="brand-name">Ravenai</span>
-                    <span className="brand-tag">{formatDisplayVersion(state.version)}</span>
+                    {updateInfo?.has_update && updateInfo.latest_version !== skippedVersion ? (
+                      <button
+                        type="button"
+                        className="brand-tag brand-update"
+                        aria-label={`有更新：查看 ${updateInfo.display_version}`}
+                        title={`查看新版本 ${updateInfo.display_version}`}
+                        onClick={() => setUpdateOpen(true)}
+                      >
+                        {formatDisplayVersion(state.version)}
+                        <span><Download size={12} aria-hidden="true" />有更新</span>
+                      </button>
+                    ) : (
+                      <span className="brand-tag">{formatDisplayVersion(state.version)}</span>
+                    )}
                   </div>
                 </div>
 

@@ -147,6 +147,8 @@ test('model fingerprint detector runs live API detection and offline scoring', a
 test('update center shows version v1.00, update reminder, manual check, and real-UI ecosystem recommendations', async ({ page }) => {
   await setup(page); await page.goto('/')
   await expect(page.getByRole('button', { name: '版本与更新' })).toContainText('v1.00')
+  const brandUpdate = page.locator('.brand').getByRole('button', { name: '有更新：查看 v1.0.1' })
+  await expect(brandUpdate).toHaveCount(0)
   await page.evaluate(() => {
     (window as any).qa.mockUpdate = {
       current_version: '1.0.0',
@@ -176,6 +178,19 @@ test('update center shows version v1.00, update reminder, manual check, and real
   await expect(page.getByRole('button', { name: '缺少 SHA256 校验值，已禁用自动更新' })).toBeDisabled()
   await page.getByRole('button', { name: '关闭', exact: true }).click()
   await expect(page.getByRole('region', { name: '发现新版本提醒' })).toBeVisible()
+  await page.getByRole('button', { name: '暂时关闭更新提醒' }).click()
+  await expect(brandUpdate).toContainText('有更新')
+  await page.locator('.brand').screenshot({ path: 'qa-results/brand-update.png' })
+  await page.setViewportSize({ width: 860, height: 640 })
+  const buttonBox = (await brandUpdate.boundingBox())!
+  const sidebarBox = (await page.locator('.sidebar').boundingBox())!
+  expect(buttonBox.x + buttonBox.width).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width)
+  await brandUpdate.click()
+  await expect(page.getByRole('dialog')).toContainText('v1.0.1')
+  await page.getByRole('button', { name: '跳过此版本提醒' }).click()
+  await expect(brandUpdate).toHaveCount(0)
+  await expect(page.locator('.brand .brand-tag')).toHaveText('v1.00')
+  await page.setViewportSize({ width: 1240, height: 820 })
   await page.getByRole('navigation', { name: '主要导航' }).getByRole('button', { name: '应用推荐', exact: true }).click()
   for (const name of ['Codex++', 'Cockpit Tools', 'CC Switch', 'CodexHost']) {
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
