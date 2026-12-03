@@ -1,7 +1,7 @@
 {
   "name": "ravenai-desktop",
   "productName": "Ravenai",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
   "description": "Ravenai desktop client for the production Sub2API service",
   "author": "Ravenai",

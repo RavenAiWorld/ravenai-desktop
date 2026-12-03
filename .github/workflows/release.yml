@@ -145,7 +145,7 @@ jobs:
               f"- Windows (x64): `Ravenai_{version}_x64-setup.exe` (automatic updates and SHA256 verification)\n"
               f"- macOS (Apple Silicon): `Ravenai_{version}_aarch64.dmg`\n"
               f"- macOS (Intel): `Ravenai_{version}_x64.dmg`\n"
-              "- 密钥管理交互全面打磨：创建/编辑密钥与列表切换分组均采用右侧贴边抽屉，分组取消杂乱卡片与嵌套滚动条，按厂商分割线一行一行清晰展示，一键点击即选。\n"
+              "- 密钥管理体验再升级：创建/编辑密钥与列表切换分组均采用右侧贴边抽屉、按厂商分割线一行一行清晰展示，且支持查看并一键切换全部可用厂商分组（不再限于当前单一供应商）。\n"
               "- 同步包含新版侧边栏快捷充值/兑换栏、彩色语义图标、可折叠渠道检测分组、仪表盘三步快速上手引导，以及每日 / 每星期 / 每月消费限额。\n"
               "- macOS unsigned installer note: run `xattr -cr /Applications/Ravenai.app` if Gatekeeper reports the app as damaged.\n\n"
               "SHA256SUMS:\n"

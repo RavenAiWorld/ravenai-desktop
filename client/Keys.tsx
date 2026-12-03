@@ -786,13 +786,10 @@ function KeyEditor({
   const availableGroupList = useMemo(() => {
     const all = groups.data || []
     if (!key || !key.group_id) return all
-    const boundPlatform = (key.group?.platform || all.find(g => g.id === key.group_id)?.platform || '').trim().toLowerCase()
-    if (!boundPlatform) return all.filter(g => g.id === key.group_id)
-    const samePlatform = all.filter(g => g.platform.trim().toLowerCase() === boundPlatform)
-    if (key.group && !samePlatform.some(g => g.id === key.group_id)) {
-      return [key.group, ...samePlatform]
+    if (key.group && !all.some(g => g.id === key.group_id)) {
+      return [key.group, ...all]
     }
-    return samePlatform
+    return all
   }, [groups.data, key])
 
   const selectedGroup = availableGroupList.find(g => String(g.id) === group)
