@@ -1,5 +1,4 @@
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   Check,
@@ -16,7 +15,6 @@ import {
   Search,
   Terminal,
   Trash2,
-  X,
 } from 'lucide-react'
 import { api, date, money, queryPath, useApi } from './native'
 import type { ApiKey, CustomEndpoint, Group, Page } from './types'
@@ -74,6 +72,26 @@ const VENDOR_LABELS: Record<VendorKey, string> = {
 function vendorKeyOf(platform?: string | null): VendorKey {
   const normalized = (platform || '').trim().toLowerCase()
   return (VENDOR_ORDER as readonly string[]).includes(normalized) ? (normalized as VendorKey) : 'other'
+}
+
+function buildVendorSections(groups: Group[], filter: string) {
+  const q = filter.trim().toLowerCase()
+  const filtered = groups.filter(
+    g => !q || `${g.name} ${g.platform} ${g.description || ''}`.toLowerCase().includes(q),
+  )
+  const buckets = new Map<VendorKey, Group[]>()
+  for (const g of filtered) {
+    const vk = vendorKeyOf(g.platform)
+    const list = buckets.get(vk)
+    if (list) list.push(g)
+    else buckets.set(vk, [g])
+  }
+  return VENDOR_ORDER.filter(vk => (buckets.get(vk)?.length || 0) > 0).map(vk => ({
+    key: vk,
+    label: VENDOR_LABELS[vk],
+    iconVendor: vk === 'other' ? buckets.get(vk)![0].platform : vk,
+    groups: buckets.get(vk)!,
+  }))
 }
 
 function compactLimit(v: number) {
@@ -390,12 +408,8 @@ function InlineGroupPicker({
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState('')
   const [saving, setSaving] = useState(false)
+  const [pendingGroupId, setPendingGroupId] = useState<number | null>(null)
   const [error, setError] = useState('')
-  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; width: number; maxHeight: number } | null>(
-    null,
-  )
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
   const listedGroup = groups.find(g => g.id === apiKey.group_id)
@@ -407,60 +421,7 @@ function InlineGroupPicker({
   }
   const currentRate = effectiveRate(currentGroup)
 
-  const filtered = useMemo(() => {
-    const q = filter.trim().toLowerCase()
-    if (!q) return groups
-    return groups.filter(g => `${g.name} ${g.platform} ${g.description || ''}`.toLowerCase().includes(q))
-  }, [groups, filter])
-
-  const updatePosition = () => {
-    const rect = triggerRef.current?.getBoundingClientRect()
-    if (!rect) return
-    const pad = 10
-    const width = Math.min(360, window.innerWidth - pad * 2)
-    const left = Math.max(pad, Math.min(rect.left, window.innerWidth - width - pad))
-    const below = window.innerHeight - rect.bottom - pad - 6
-    const above = rect.top - pad - 6
-    const opensAbove = below < 240 && above > below
-    const maxHeight = Math.max(160, Math.min(380, opensAbove ? above : below))
-    setPos(
-      opensAbove
-        ? { bottom: Math.max(pad, window.innerHeight - rect.top + 6), left, width, maxHeight }
-        : { top: Math.max(pad, rect.bottom + 6), left, width, maxHeight },
-    )
-  }
-
-  useLayoutEffect(() => {
-    if (!open) return
-    updatePosition()
-    searchRef.current?.focus()
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (e: MouseEvent) => {
-      const target = e.target as Node
-      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return
-      setOpen(false)
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false)
-        triggerRef.current?.focus()
-      }
-    }
-    const onRelayout = () => updatePosition()
-    document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    window.addEventListener('resize', onRelayout)
-    window.addEventListener('scroll', onRelayout, true)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('resize', onRelayout)
-      window.removeEventListener('scroll', onRelayout, true)
-    }
-  }, [open])
+  const vendorSections = useMemo(() => buildVendorSections(groups, filter), [groups, filter])
 
   async function selectGroup(group: Group) {
     if (saving || group.status === 'maintenance') return
@@ -469,6 +430,7 @@ function InlineGroupPicker({
       return
     }
     setSaving(true)
+    setPendingGroupId(group.id)
     setError('')
     try {
       await api(`/keys/${apiKey.id}`, 'PUT', { group_id: group.id })
@@ -479,113 +441,122 @@ function InlineGroupPicker({
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       setSaving(false)
+      setPendingGroupId(null)
     }
   }
 
   return (
     <>
       <button
-        ref={triggerRef}
         type="button"
         className={`group-picker-btn ${open ? 'open' : ''}`}
         aria-label={`切换分组：${apiKey.name}`}
         aria-haspopup="listbox"
         aria-expanded={open}
-        title="点击快捷切换密钥分组"
+        title="点击打开右侧边栏切换分组"
         disabled={saving}
         onClick={() => {
           setError('')
           setFilter('')
-          setOpen(v => !v)
+          setOpen(true)
         }}
       >
         {currentGroup && <VendorIcon vendor={currentGroup.platform} size={14} />}
         <span className="group-picker-name">{currentGroup?.name || '默认分组'}</span>
         {currentRate != null && <span className="route-rate">×{currentRate}</span>}
-        {saving ? <LoaderCircle size={13} className="spin muted" /> : <ChevronDown size={13} className="muted" />}
+        {saving ? <LoaderCircle size={13} className="spin muted" /> : <ChevronRight size={13} className="muted" />}
       </button>
 
-      {open &&
-        pos &&
-        createPortal(
-          <div
-            ref={menuRef}
-            className="group-popover"
-            role="dialog"
-            aria-label={`选择 ${apiKey.name} 的分组`}
-            style={{
-              top: pos.top,
-              bottom: pos.bottom,
-              left: pos.left,
-              width: pos.width,
-              maxHeight: pos.maxHeight,
-            }}
-          >
-            <div className="group-popover-search">
-              <Search size={14} className="muted" />
-              <input
-                ref={searchRef}
-                type="text"
-                aria-label="搜索可用分组"
-                placeholder="搜索分组名称或说明..."
-                value={filter}
-                onChange={e => setFilter(e.target.value)}
-                disabled={saving}
-              />
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="关闭分组选择"
-                onClick={() => setOpen(false)}
-              >
-                <X size={14} />
-              </button>
-            </div>
-
-            {error && (
-              <div style={{ padding: '8px 10px 0' }}>
-                <ErrorMessage error={error} />
-              </div>
+      {open && (
+        <Drawer title="切换分组" onClose={() => !saving && setOpen(false)}>
+          <div className="group-drawer-meta">
+            <span className="pill">{apiKey.name}</span>
+            {currentGroup && (
+              <span className="small muted">当前：{currentGroup.name}</span>
             )}
+          </div>
 
-            <div className="group-popover-list" role="listbox" aria-label="可用分组列表">
-              {loadingGroups ? (
-                <div className="group-popover-empty">正在读取可用分组...</div>
-              ) : !filtered.length ? (
-                <div className="group-popover-empty">{filter ? '未找到匹配的分组' : '暂无可用分组'}</div>
-              ) : (
-                filtered.map(group => {
-                  const selected = group.id === apiKey.group_id
-                  const disabled = saving || (group.status === 'maintenance' && !selected)
-                  const rate = effectiveRate(group)
-                  return (
-                    <button
-                      key={group.id}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      disabled={disabled}
-                      className={`group-popover-option ${selected ? 'selected' : ''}`}
-                      onClick={() => void selectGroup(group)}
-                    >
-                      <VendorIcon vendor={group.platform} size={16} />
-                      <span className="group-popover-option-body">
-                        <span className="group-popover-option-head">
-                          <strong>{group.name}</strong>
-                          {rate != null && <span className="route-rate">×{rate}</span>}
-                          {group.status === 'maintenance' && <Badge value="maintenance" />}
-                        </span>
-                        {group.description && <small>{group.description}</small>}
-                      </span>
-                      {selected && <Check size={15} className="group-popover-check" />}
-                    </button>
-                  )
-                })
-              )}
-            </div>
-          </div>,
-          document.body,
-        )}
+          <div className="group-drawer-search">
+            <Search size={14} className="muted" />
+            <input
+              ref={searchRef}
+              type="text"
+              autoFocus
+              aria-label="搜索可用分组"
+              placeholder="搜索分组名称、厂商或说明..."
+              value={filter}
+              onChange={e => setFilter(e.target.value)}
+              disabled={saving}
+            />
+          </div>
+
+          <ErrorMessage error={error} />
+
+          <div className="flat-group-rows-list" role="listbox" aria-label="可用分组列表">
+            {loadingGroups ? (
+              <div className="flat-group-empty">正在读取可用分组...</div>
+            ) : !vendorSections.length ? (
+              <div className="flat-group-empty">{filter ? '未找到匹配的分组' : '暂无可用分组'}</div>
+            ) : (
+              vendorSections.map((section, sectionIndex) => (
+                <div
+                  key={section.key}
+                  className={`vendor-section ${sectionIndex > 0 ? 'has-divider' : ''}`}
+                  data-vendor-section={section.key}
+                >
+                  <div className="vendor-section-header">
+                    <VendorIcon vendor={section.iconVendor} size={14} />
+                    <span>{section.label}</span>
+                    <span className="vendor-section-line" aria-hidden="true" />
+                  </div>
+                  <div className="flat-group-rows">
+                    {section.groups.map(g => {
+                      const selected = g.id === apiKey.group_id
+                      const disabled = saving || (g.status === 'maintenance' && !selected)
+                      const rate = effectiveRate(g)
+                      const isRowSaving = saving && pendingGroupId === g.id
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          disabled={disabled}
+                          className={`flat-group-row ${selected ? 'selected' : ''}`}
+                          onClick={() => void selectGroup(g)}
+                        >
+                          <span className="flat-group-row-left">
+                            <span className="flat-group-row-icon" aria-hidden="true">
+                              <VendorIcon vendor={g.platform} size={15} />
+                            </span>
+                            <span className="flat-group-row-body">
+                              <span className="flat-group-row-title">
+                                <strong>{g.name}</strong>
+                                {g.status === 'maintenance' && <Badge value="maintenance" />}
+                              </span>
+                              {g.description && <small className="flat-group-row-desc">{g.description}</small>}
+                            </span>
+                          </span>
+                          <span className="flat-group-row-right">
+                            {rate != null && <span className="route-rate">×{rate}</span>}
+                            <span className={`flat-group-radio ${selected ? 'checked' : ''}`} aria-hidden="true">
+                              {isRowSaving ? (
+                                <LoaderCircle size={11} className="spin" />
+                              ) : selected ? (
+                                <Check size={11} strokeWidth={3} />
+                              ) : null}
+                            </span>
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </Drawer>
+      )}
     </>
   )
 }
@@ -827,25 +798,7 @@ function KeyEditor({
   const selectedGroup = availableGroupList.find(g => String(g.id) === group)
   const customKeyError = !key && useCustomKey ? validateCustomKey(customKey) : ''
 
-  const vendorSections = useMemo(() => {
-    const q = groupFilter.trim().toLowerCase()
-    const filtered = availableGroupList.filter(
-      g => !q || `${g.name} ${g.platform} ${g.description || ''}`.toLowerCase().includes(q),
-    )
-    const buckets = new Map<VendorKey, Group[]>()
-    for (const g of filtered) {
-      const vk = vendorKeyOf(g.platform)
-      const list = buckets.get(vk)
-      if (list) list.push(g)
-      else buckets.set(vk, [g])
-    }
-    return VENDOR_ORDER.filter(vk => (buckets.get(vk)?.length || 0) > 0).map(vk => ({
-      key: vk,
-      label: VENDOR_LABELS[vk],
-      iconVendor: vk === 'other' ? buckets.get(vk)![0].platform : vk,
-      groups: buckets.get(vk)!,
-    }))
-  }, [availableGroupList, groupFilter])
+  const vendorSections = useMemo(() => buildVendorSections(availableGroupList, groupFilter), [availableGroupList, groupFilter])
 
   const hasAnyPeriodicLimit = !!(
     key &&
@@ -867,7 +820,7 @@ function KeyEditor({
   }
 
   return (
-    <Drawer title={key ? '编辑 API 密钥' : '创建 API 密钥'} onClose={() => !action.busy && onClose()} wide>
+    <Drawer title={key ? '编辑 API 密钥' : '创建 API 密钥'} onClose={() => !action.busy && onClose()}>
       <form
         onSubmit={e => {
           e.preventDefault()
@@ -917,18 +870,36 @@ function KeyEditor({
           })
         }}
       >
-        <Field label="名称">
-          <input
-            required
-            maxLength={100}
-            autoFocus
-            placeholder="例如：Claude Code 日常开发"
-            value={name}
-            onChange={e => setName(e.target.value)}
-          />
-        </Field>
+        <div className={key ? 'key-name-status-grid' : ''}>
+          <Field label="名称">
+            <input
+              required
+              maxLength={100}
+              autoFocus
+              placeholder="例如：Claude Code 日常开发"
+              value={name}
+              onChange={e => setName(e.target.value)}
+            />
+          </Field>
 
-        {/* Direct Flat Group Selection Grouped by Vendor with Divider Lines */}
+          {key && (
+            <div className="field">
+              <span>启用状态</span>
+              <SelectMenu
+                ariaLabel="启用状态"
+                value={status}
+                className="full"
+                options={[
+                  { value: 'active', label: '启用', description: '允许此密钥正常发起 API 调用' },
+                  { value: 'inactive', label: '停用', description: '临时冻结此密钥，暂停所有请求' },
+                ]}
+                onChange={setStatus}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Single-Column Row-by-Row Group Selection Grouped by Vendor with Divider Lines */}
         <div className="field">
           <div className="flat-group-header">
             <span>分组</span>
@@ -949,7 +920,7 @@ function KeyEditor({
           {groups.isPending ? (
             <div className="flat-group-empty">正在加载可用分组...</div>
           ) : vendorSections.length > 0 ? (
-            <div className="flat-group-picker" role="radiogroup" aria-label="分组">
+            <div className="flat-group-rows-list" role="radiogroup" aria-label="分组">
               {vendorSections.map((section, sectionIndex) => (
                 <div
                   key={section.key}
@@ -961,7 +932,7 @@ function KeyEditor({
                     <span>{section.label}</span>
                     <span className="vendor-section-line" aria-hidden="true" />
                   </div>
-                  <div className="flat-group-grid">
+                  <div className="flat-group-rows">
                     {section.groups.map(g => {
                       const isSelected = group === String(g.id)
                       const isDisabled = g.status === 'maintenance' && key?.group_id !== g.id
@@ -974,21 +945,27 @@ function KeyEditor({
                           role="radio"
                           aria-checked={isSelected}
                           disabled={isDisabled}
-                          className={`flat-group-card ${isSelected ? 'selected' : ''}`}
+                          className={`flat-group-row ${isSelected ? 'selected' : ''}`}
                           onClick={() => !isDisabled && setGroup(String(g.id))}
                         >
-                          <div className="flat-group-card-head">
-                            <VendorIcon vendor={g.platform} size={15} />
-                            <strong>{g.name}</strong>
-                            {rate != null && <span className="route-rate">×{rate}</span>}
-                            {g.status === 'maintenance' && <Badge value="maintenance" />}
-                          </div>
-                          {g.description && <small className="flat-group-card-desc">{g.description}</small>}
-                          {isSelected && (
-                            <span className="flat-group-check" aria-hidden="true">
-                              <Check size={11} strokeWidth={3} />
+                          <span className="flat-group-row-left">
+                            <span className="flat-group-row-icon" aria-hidden="true">
+                              <VendorIcon vendor={g.platform} size={15} />
                             </span>
-                          )}
+                            <span className="flat-group-row-body">
+                              <span className="flat-group-row-title">
+                                <strong>{g.name}</strong>
+                                {g.status === 'maintenance' && <Badge value="maintenance" />}
+                              </span>
+                              {g.description && <small className="flat-group-row-desc">{g.description}</small>}
+                            </span>
+                          </span>
+                          <span className="flat-group-row-right">
+                            {rate != null && <span className="route-rate">×{rate}</span>}
+                            <span className={`flat-group-radio ${isSelected ? 'checked' : ''}`} aria-hidden="true">
+                              {isSelected && <Check size={11} strokeWidth={3} />}
+                            </span>
+                          </span>
                         </button>
                       )
                     })}
@@ -1002,52 +979,6 @@ function KeyEditor({
         </div>
         <ErrorMessage error={groups.error} retry={() => groups.refetch()} />
         {selectedGroup?.status === 'maintenance' && <p className="muted small">该分组正在维护，暂时无法使用。</p>}
-
-        {/* Custom Key (Create Mode Only — Sub2API parity) */}
-        {!key && (
-          <div className="form-section">
-            <Switch
-              label="自定义密钥"
-              hint="留空则由系统自动生成安全随机密钥"
-              checked={useCustomKey}
-              onChange={setUseCustomKey}
-            />
-            {useCustomKey && (
-              <div style={{ marginTop: 10 }}>
-                <input
-                  className="mono"
-                  style={{ width: '100%' }}
-                  placeholder="输入自定义密钥（至少 16 个字符）"
-                  value={customKey}
-                  maxLength={128}
-                  spellCheck={false}
-                  autoComplete="off"
-                  onChange={e => setCustomKey(e.target.value)}
-                />
-                <small className={customKeyError ? 'error-text' : 'muted'} style={{ display: 'block', marginTop: 5 }}>
-                  {customKeyError || '仅允许字母、数字、下划线和连字符，最少 16 个字符。'}
-                </small>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Status (Edit Mode Only) */}
-        {key && (
-          <div className="field">
-            <span>启用状态</span>
-            <SelectMenu
-              ariaLabel="启用状态"
-              value={status}
-              className="full"
-              options={[
-                { value: 'active', label: '启用', description: '允许此密钥正常发起 API 调用' },
-                { value: 'inactive', label: '停用', description: '临时冻结此密钥，暂停所有请求' },
-              ]}
-              onChange={setStatus}
-            />
-          </div>
-        )}
 
         {/* Unified Quota Limits: Total + Daily / Weekly / Monthly + Optional 5h */}
         <div className="form-section">
@@ -1211,75 +1142,104 @@ function KeyEditor({
           </div>
         </div>
 
-        {/* IP Restriction Section (Collapsible Switch — Sub2API parity) */}
-        <div className="form-section">
-          <Switch
-            label="IP 限制"
-            hint="限制允许或禁止访问的客户端 IP / CIDR"
-            checked={enableIp}
-            onChange={setEnableIp}
-          />
-          {enableIp && (
-            <div style={{ marginTop: 12 }}>
-              <Field label="IP 白名单" hint="每行一个 IP 或 CIDR，留空表示不限">
-                <textarea rows={3} className="mono" value={white} onChange={e => setWhite(e.target.value)} />
-              </Field>
-              <Field label="IP 黑名单" hint="每行一个 IP 或 CIDR，命中后将拒绝访问">
-                <textarea rows={3} className="mono" value={black} onChange={e => setBlack(e.target.value)} />
-              </Field>
-            </div>
-          )}
-        </div>
-
-        {/* Expiration Section (Collapsible Switch + Quick Presets — Sub2API parity) */}
-        <div className="form-section">
-          <Switch
-            label="密钥有效期"
-            hint="关闭表示永久有效；开启可快捷设置过期时间"
-            checked={enableExpiration}
-            onChange={next => {
-              setEnableExpiration(next)
-              if (next && !expires) applyExpirationPreset('30')
-            }}
-          />
-          {enableExpiration && (
-            <div style={{ marginTop: 12 }}>
-              <div className="preset-pills" style={{ marginBottom: 12 }}>
-                {(['7', '30', '90'] as const).map(d => (
-                  <button
-                    key={d}
-                    type="button"
-                    className={`preset-pill ${expPreset === d ? 'active' : ''}`}
-                    onClick={() => applyExpirationPreset(d)}
-                  >
-                    {key ? `+${d} 天` : `${d} 天`}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className={`preset-pill ${expPreset === 'custom' ? 'active' : ''}`}
-                  onClick={() => setExpPreset('custom')}
-                >
-                  自定义
-                </button>
-              </div>
-              <Field label="过期时间" hint="选择此 API 密钥的本地过期时间">
-                <input
-                  type="datetime-local"
-                  value={expires}
-                  onChange={e => {
-                    setExpPreset('custom')
-                    setExpires(e.target.value)
-                  }}
-                />
-              </Field>
-              {key?.expires_at && (
-                <p className="small muted mono" style={{ marginBottom: 0 }}>
-                  当前过期时间：{date(key.expires_at)}
-                </p>
+        {/* Grouped Advanced Options (Custom Key / IP Restriction / Expiration) */}
+        <div className="form-options-card">
+          {!key && (
+            <div className="form-options-item">
+              <Switch
+                label="自定义密钥"
+                hint="留空则由系统自动生成安全随机密钥"
+                checked={useCustomKey}
+                onChange={setUseCustomKey}
+              />
+              {useCustomKey && (
+                <div style={{ marginTop: 10 }}>
+                  <input
+                    className="mono"
+                    style={{ width: '100%' }}
+                    placeholder="输入自定义密钥（至少 16 个字符）"
+                    value={customKey}
+                    maxLength={128}
+                    spellCheck={false}
+                    autoComplete="off"
+                    onChange={e => setCustomKey(e.target.value)}
+                  />
+                  <small className={customKeyError ? 'error-text' : 'muted'} style={{ display: 'block', marginTop: 5 }}>
+                    {customKeyError || '仅允许字母、数字、下划线和连字符，最少 16 个字符。'}
+                  </small>
+                </div>
               )}
             </div>
           )}
+
+          <div className="form-options-item">
+            <Switch
+              label="IP 限制"
+              hint="限制允许或禁止访问的客户端 IP / CIDR"
+              checked={enableIp}
+              onChange={setEnableIp}
+            />
+            {enableIp && (
+              <div style={{ marginTop: 12 }}>
+                <Field label="IP 白名单" hint="每行一个 IP 或 CIDR，留空表示不限">
+                  <textarea rows={3} className="mono" value={white} onChange={e => setWhite(e.target.value)} />
+                </Field>
+                <Field label="IP 黑名单" hint="每行一个 IP 或 CIDR，命中后将拒绝访问">
+                  <textarea rows={3} className="mono" value={black} onChange={e => setBlack(e.target.value)} />
+                </Field>
+              </div>
+            )}
+          </div>
+
+          <div className="form-options-item">
+            <Switch
+              label="密钥有效期"
+              hint="关闭表示永久有效；开启可快捷设置过期时间"
+              checked={enableExpiration}
+              onChange={next => {
+                setEnableExpiration(next)
+                if (next && !expires) applyExpirationPreset('30')
+              }}
+            />
+            {enableExpiration && (
+              <div style={{ marginTop: 12 }}>
+                <div className="preset-pills" style={{ marginBottom: 12 }}>
+                  {(['7', '30', '90'] as const).map(d => (
+                    <button
+                      key={d}
+                      type="button"
+                      className={`preset-pill ${expPreset === d ? 'active' : ''}`}
+                      onClick={() => applyExpirationPreset(d)}
+                    >
+                      {key ? `+${d} 天` : `${d} 天`}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className={`preset-pill ${expPreset === 'custom' ? 'active' : ''}`}
+                    onClick={() => setExpPreset('custom')}
+                  >
+                    自定义
+                  </button>
+                </div>
+                <Field label="过期时间" hint="选择此 API 密钥的本地过期时间">
+                  <input
+                    type="datetime-local"
+                    value={expires}
+                    onChange={e => {
+                      setExpPreset('custom')
+                      setExpires(e.target.value)
+                    }}
+                  />
+                </Field>
+                {key?.expires_at && (
+                  <p className="small muted mono" style={{ marginBottom: 0 }}>
+                    当前过期时间：{date(key.expires_at)}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         <ErrorMessage error={action.error} />
