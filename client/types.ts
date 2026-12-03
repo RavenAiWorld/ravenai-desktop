@@ -71,12 +71,15 @@ export interface ApiKey {
   rate_limit_5h: number
   rate_limit_1d: number
   rate_limit_7d: number
+  rate_limit_30d?: number
   usage_5h?: number
   usage_1d?: number
   usage_7d?: number
+  usage_30d?: number
   reset_5h_at?: string | null
   reset_1d_at?: string | null
   reset_7d_at?: string | null
+  reset_30d_at?: string | null
   group?: Group
 }
 

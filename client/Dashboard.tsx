@@ -3,6 +3,8 @@ import {
   Activity,
   ArrowRight,
   Bell,
+  Boxes,
+  Check,
   Clock,
   Cpu,
   Database,
@@ -10,8 +12,8 @@ import {
   Gauge,
   Gift,
   KeyRound,
-  Radio,
   Wallet,
+  X,
 } from 'lucide-react'
 import { date, money, number, queryPath, useApi } from './native'
 import type { Announcement, ModelStat, Page, PlatformQuotaItem, Stats, Trend, Usage, User } from './types'
@@ -59,6 +61,19 @@ export default function Dashboard({
   const [selected, setSelected] = useState<Usage | null>(null)
   const [metric, setMetric] = useState<'requests' | 'actual_cost'>('actual_cost')
   const [hovered, setHovered] = useState<Trend | null>(null)
+  const [quickStartDismissed, setQuickStartDismissed] = useState(
+    () => localStorage.getItem('ravenai-quickstart-dismissed') === '1',
+  )
+
+  const hasBalance = (user.balance || 0) > 0
+  const hasApiKey = (stats.data?.total_api_keys || 0) > 0
+  const hasRequests = (stats.data?.total_requests || 0) > 0
+  const nextQuickStep = !hasBalance ? 1 : !hasApiKey ? 2 : !hasRequests ? 3 : 0
+  const showQuickStart = !quickStartDismissed && !!stats.data && nextQuickStep > 0
+  const dismissQuickStart = () => {
+    setQuickStartDismissed(true)
+    try { localStorage.setItem('ravenai-quickstart-dismissed', '1') } catch { /* ignore */ }
+  }
 
   const rows = trend.data?.trend || []
   const max = Math.max(...rows.map(r => Number(r[metric]) || 0), 0.001)
@@ -82,9 +97,9 @@ export default function Dashboard({
           <p>账号运行概览 · 实时同步生产环境余额、渠道与调用数据</p>
         </div>
         <div className="welcome-actions">
-          <button type="button" onClick={() => navigate('channels')}>
-            <Radio size={15} />
-            渠道状态
+          <button type="button" onClick={() => navigate('models')}>
+            <Boxes size={15} />
+            模型广场
           </button>
           <button type="button" onClick={() => navigate('purchase')}>
             <Wallet size={15} />
@@ -101,6 +116,66 @@ export default function Dashboard({
           </button>
         </div>
       </div>
+
+      {showQuickStart && (
+        <section className="quickstart-card" aria-label="快速开始引导">
+          <div className="quickstart-header">
+            <div>
+              <strong>3 步快速开始使用</strong>
+              <p className="small muted" style={{ margin: '2px 0 0' }}>
+                跟着下面步骤完成配置，几分钟即可接入模型
+              </p>
+            </div>
+            <button type="button" className="icon-button" aria-label="收起引导" onClick={dismissQuickStart}>
+              <X size={14} />
+            </button>
+          </div>
+          <div className="quickstart-steps">
+            <div className={`quickstart-step ${hasBalance ? 'done' : nextQuickStep === 1 ? 'active' : ''}`}>
+              <div className="quickstart-step-head">
+                <span className="quickstart-badge">{hasBalance ? <Check size={11} /> : '1'}</span>
+                <strong>1. 获取账户额度</strong>
+                {hasBalance && <span className="quickstart-done-tag">已完成</span>}
+              </div>
+              <p className="small muted">购买额度或使用卡密兑换码充值余额</p>
+              <div className="quickstart-step-actions">
+                <button type="button" className="quickstart-cta" onClick={() => navigate('purchase')}>
+                  购买额度
+                </button>
+                <button type="button" className="quickstart-cta ghost" onClick={() => navigate('redeem')}>
+                  兑换额度
+                </button>
+              </div>
+            </div>
+            <div className={`quickstart-step ${hasApiKey ? 'done' : nextQuickStep === 2 ? 'active' : ''}`}>
+              <div className="quickstart-step-head">
+                <span className="quickstart-badge">{hasApiKey ? <Check size={11} /> : '2'}</span>
+                <strong>2. 创建 API 密钥</strong>
+                {hasApiKey && <span className="quickstart-done-tag">已完成</span>}
+              </div>
+              <p className="small muted">选择模型分组并生成专属 API 密钥</p>
+              <div className="quickstart-step-actions">
+                <button type="button" className="quickstart-cta" onClick={() => navigate('keys')}>
+                  创建密钥
+                </button>
+              </div>
+            </div>
+            <div className={`quickstart-step ${hasRequests ? 'done' : nextQuickStep === 3 ? 'active' : ''}`}>
+              <div className="quickstart-step-head">
+                <span className="quickstart-badge">{hasRequests ? <Check size={11} /> : '3'}</span>
+                <strong>3. 查看模型并接入</strong>
+                {hasRequests && <span className="quickstart-done-tag">已完成</span>}
+              </div>
+              <p className="small muted">浏览可用模型并复制客户端配置开始调用</p>
+              <div className="quickstart-step-actions">
+                <button type="button" className="quickstart-cta" onClick={() => navigate('models')}>
+                  浏览模型广场
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       {unreadAnnouncements.length > 0 && onOpenAnnouncements && (
         <div className="announcement-banner">

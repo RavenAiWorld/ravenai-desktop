@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   Check,
   ChevronDown,
+  ChevronRight,
   Eye,
   EyeOff,
   KeyRound,
@@ -39,6 +40,51 @@ import {
 } from './ui'
 import { VendorIcon } from './VendorIcon'
 import { buildSetupBlocks, splitEndpoints, type SetupClient, type SetupShell } from './keySetup'
+
+const VENDOR_ORDER = [
+  'anthropic',
+  'openai',
+  'deepseek',
+  'kimi',
+  'zhipu',
+  'minimax',
+  'gemini',
+  'grok',
+  'antigravity',
+  'composite',
+  'other',
+] as const
+
+type VendorKey = (typeof VENDOR_ORDER)[number]
+
+const VENDOR_LABELS: Record<VendorKey, string> = {
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  deepseek: 'DeepSeek',
+  kimi: 'Kimi',
+  zhipu: '智谱 GLM',
+  minimax: 'MiniMax',
+  gemini: 'Gemini',
+  grok: 'Grok',
+  antigravity: 'Antigravity',
+  composite: '聚合 / 综合分组',
+  other: '其他',
+}
+
+function vendorKeyOf(platform?: string | null): VendorKey {
+  const normalized = (platform || '').trim().toLowerCase()
+  return (VENDOR_ORDER as readonly string[]).includes(normalized) ? (normalized as VendorKey) : 'other'
+}
+
+function compactLimit(v: number) {
+  return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/\.?0+$/, '')
+}
+
+function periodicTone(used: number, limit: number) {
+  if (limit > 0 && used >= limit) return 'danger'
+  if (limit > 0 && used >= limit * 0.8) return 'warn'
+  return ''
+}
 
 const STATUS_FILTER_OPTIONS: SelectOptionItem[] = [
   { value: '', label: '全部状态' },
@@ -207,14 +253,45 @@ export default function Keys({
                                 <div className={`quota-fill ${fillTone}`} style={{ width: `${ratio}%` }} />
                               </div>
                             )}
+                            {(key.rate_limit_1d > 0 || key.rate_limit_7d > 0 || (key.rate_limit_30d || 0) > 0 || key.rate_limit_5h > 0) && (
+                              <div className="quota-limit-pills">
+                                {key.rate_limit_1d > 0 && (
+                                  <span className={`quota-limit-pill ${periodicTone(key.usage_1d || 0, key.rate_limit_1d)}`}>
+                                    日 ${(key.usage_1d || 0).toFixed(2)}/${compactLimit(key.rate_limit_1d)}
+                                  </span>
+                                )}
+                                {key.rate_limit_7d > 0 && (
+                                  <span className={`quota-limit-pill ${periodicTone(key.usage_7d || 0, key.rate_limit_7d)}`}>
+                                    周 ${(key.usage_7d || 0).toFixed(2)}/${compactLimit(key.rate_limit_7d)}
+                                  </span>
+                                )}
+                                {(key.rate_limit_30d || 0) > 0 && (
+                                  <span className={`quota-limit-pill ${periodicTone(key.usage_30d || 0, key.rate_limit_30d || 0)}`}>
+                                    月 ${(key.usage_30d || 0).toFixed(2)}/${compactLimit(key.rate_limit_30d || 0)}
+                                  </span>
+                                )}
+                                {key.rate_limit_5h > 0 && (
+                                  <span className={`quota-limit-pill ${periodicTone(key.usage_5h || 0, key.rate_limit_5h)}`}>
+                                    5h ${(key.usage_5h || 0).toFixed(2)}/${compactLimit(key.rate_limit_5h)}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </td>
                         <td className="muted small mono">{date(key.last_used_at)}</td>
                         <td>
                           <div className="row-actions">
-                            <IconButton label="接入配置" onClick={() => setSetupKey(key)}>
-                              <Terminal size={15} />
-                            </IconButton>
+                            <button
+                              type="button"
+                              className="key-setup-pill"
+                              aria-label="接入配置"
+                              title="接入配置"
+                              onClick={() => setSetupKey(key)}
+                            >
+                              <Terminal size={13} aria-hidden="true" />
+                              <span>接入配置</span>
+                            </button>
                             <IconButton label="查看密钥" onClick={() => setSelected(key)}>
                               <KeyRound size={15} />
                             </IconButton>
@@ -657,18 +734,19 @@ function KeyDetails({
         <KeyValue label="IP 黑名单">{key.ip_blacklist?.join(', ') || '无'}</KeyValue>
       </div>
 
-      <h3>速率限制窗口</h3>
-      <div className="spec-grid three">
+      <h3>周期限额</h3>
+      <div className="spec-grid">
         {(
           [
-            ['5 小时', key.rate_limit_5h],
-            ['1 天', key.rate_limit_1d],
-            ['7 天', key.rate_limit_7d],
+            ['每日限额', key.rate_limit_1d, key.usage_1d || 0],
+            ['每星期限额', key.rate_limit_7d, key.usage_7d || 0],
+            ['每月限额', key.rate_limit_30d || 0, key.usage_30d || 0],
+            ['5 小时限额', key.rate_limit_5h, key.usage_5h || 0],
           ] as const
-        ).map(([name, limit]) => (
-          <div className="spec-tile" key={name}>
-            <span>{name}</span>
-            <strong>{limit ? money(limit) : '不限'}</strong>
+        ).map(([label, limit, used]) => (
+          <div className="spec-tile" key={label}>
+            <span>{label}</span>
+            <strong>{limit ? `${money(used)} / ${money(limit)}` : '不限'}</strong>
           </div>
         ))}
       </div>
@@ -723,40 +801,63 @@ function KeyEditor({
   const [black, setBlack] = useState(key?.ip_blacklist?.join('\n') || '')
 
   const [quota, setQuota] = useState(key?.quota || 0)
-
-  const [enableRateLimit, setEnableRateLimit] = useState(
-    !!(key && (key.rate_limit_5h > 0 || key.rate_limit_1d > 0 || key.rate_limit_7d > 0)),
-  )
-  const [limits, setLimits] = useState([key?.rate_limit_5h || 0, key?.rate_limit_1d || 0, key?.rate_limit_7d || 0])
+  const [limit1d, setLimit1d] = useState(key?.rate_limit_1d || 0)
+  const [limit7d, setLimit7d] = useState(key?.rate_limit_7d || 0)
+  const [limit30d, setLimit30d] = useState(key?.rate_limit_30d || 0)
+  const [limit5h, setLimit5h] = useState(key?.rate_limit_5h || 0)
+  const [show5hLimit, setShow5hLimit] = useState(!!(key && key.rate_limit_5h > 0))
+  const [groupFilter, setGroupFilter] = useState('')
 
   const [enableExpiration, setEnableExpiration] = useState(!!key?.expires_at)
   const [expPreset, setExpPreset] = useState<'7' | '30' | '90' | 'custom'>(key?.expires_at ? 'custom' : '30')
   const [expires, setExpires] = useState(localDateTime(key?.expires_at || null))
 
-  const selectedGroup = groups.data?.find(g => String(g.id) === group)
+  const availableGroupList = useMemo(() => {
+    const all = groups.data || []
+    if (!key || !key.group_id) return all
+    const boundPlatform = (key.group?.platform || all.find(g => g.id === key.group_id)?.platform || '').trim().toLowerCase()
+    if (!boundPlatform) return all.filter(g => g.id === key.group_id)
+    const samePlatform = all.filter(g => g.platform.trim().toLowerCase() === boundPlatform)
+    if (key.group && !samePlatform.some(g => g.id === key.group_id)) {
+      return [key.group, ...samePlatform]
+    }
+    return samePlatform
+  }, [groups.data, key])
+
+  const selectedGroup = availableGroupList.find(g => String(g.id) === group)
   const customKeyError = !key && useCustomKey ? validateCustomKey(customKey) : ''
 
-  const groupOptions = useMemo<SelectOptionItem[]>(() => {
-    const opts: SelectOptionItem[] = [{ value: '', label: '默认分组', description: '不指定固定分组，使用账号默认路由' }]
-    for (const g of groups.data || []) {
-      const rate = typeof userRates[String(g.id)] === 'number' ? userRates[String(g.id)] : g.rate_multiplier
-      opts.push({
-        value: String(g.id),
-        label: g.name,
-        description: g.description,
-        icon: <VendorIcon vendor={g.platform} size={15} />,
-        meta: (
-          <>
-            {rate != null && <span className="route-rate">×{rate}</span>}
-            {g.status === 'maintenance' && <Badge value="maintenance" />}
-          </>
-        ),
-        disabled: g.status === 'maintenance' && key?.group_id !== g.id,
-        keywords: `${g.platform} ${g.name} ${g.description || ''}`,
-      })
+  const vendorSections = useMemo(() => {
+    const q = groupFilter.trim().toLowerCase()
+    const filtered = availableGroupList.filter(
+      g => !q || `${g.name} ${g.platform} ${g.description || ''}`.toLowerCase().includes(q),
+    )
+    const buckets = new Map<VendorKey, Group[]>()
+    for (const g of filtered) {
+      const vk = vendorKeyOf(g.platform)
+      const list = buckets.get(vk)
+      if (list) list.push(g)
+      else buckets.set(vk, [g])
     }
-    return opts
-  }, [groups.data, userRates, key?.group_id])
+    return VENDOR_ORDER.filter(vk => (buckets.get(vk)?.length || 0) > 0).map(vk => ({
+      key: vk,
+      label: VENDOR_LABELS[vk],
+      iconVendor: vk === 'other' ? buckets.get(vk)![0].platform : vk,
+      groups: buckets.get(vk)!,
+    }))
+  }, [availableGroupList, groupFilter])
+
+  const hasAnyPeriodicLimit = !!(
+    key &&
+    (key.rate_limit_1d > 0 ||
+      key.rate_limit_7d > 0 ||
+      (key.rate_limit_30d || 0) > 0 ||
+      key.rate_limit_5h > 0 ||
+      (key.usage_1d || 0) > 0 ||
+      (key.usage_7d || 0) > 0 ||
+      (key.usage_30d || 0) > 0 ||
+      (key.usage_5h || 0) > 0)
+  )
 
   const applyExpirationPreset = (preset: '7' | '30' | '90') => {
     setExpPreset(preset)
@@ -766,12 +867,16 @@ function KeyEditor({
   }
 
   return (
-    <Drawer title={key ? '编辑 API 密钥' : '创建 API 密钥'} onClose={() => !action.busy && onClose()}>
+    <Drawer title={key ? '编辑 API 密钥' : '创建 API 密钥'} onClose={() => !action.busy && onClose()} wide>
       <form
         onSubmit={e => {
           e.preventDefault()
           if (customKeyError) {
             action.setError(customKeyError)
+            return
+          }
+          if (!key && !group) {
+            action.setError('请选择一个分组')
             return
           }
           void action.run(async () => {
@@ -787,14 +892,18 @@ function KeyEditor({
               quota: quota > 0 ? quota : 0,
               ip_whitelist: enableIp ? parseIps(white) : [],
               ip_blacklist: enableIp ? parseIps(black) : [],
-              rate_limit_5h: enableRateLimit && limits[0] > 0 ? limits[0] : 0,
-              rate_limit_1d: enableRateLimit && limits[1] > 0 ? limits[1] : 0,
-              rate_limit_7d: enableRateLimit && limits[2] > 0 ? limits[2] : 0,
+              rate_limit_5h: limit5h > 0 ? limit5h : 0,
+              rate_limit_1d: limit1d > 0 ? limit1d : 0,
+              rate_limit_7d: limit7d > 0 ? limit7d : 0,
+              rate_limit_30d: limit30d > 0 ? limit30d : 0,
             }
 
             if (key) {
               payload.status = status
               payload.expires_at = enableExpiration && expires ? new Date(expires).toISOString() : ''
+              if (group === String(key.group_id || '')) {
+                delete payload.group_id
+              }
             } else {
               if (useCustomKey && customKey.trim()) payload.custom_key = customKey.trim()
               if (enableExpiration && expires) {
@@ -819,19 +928,77 @@ function KeyEditor({
           />
         </Field>
 
+        {/* Direct Flat Group Selection Grouped by Vendor with Divider Lines */}
         <div className="field">
-          <span>分组</span>
-          <SelectMenu
-            ariaLabel="分组"
-            value={group}
-            options={groupOptions}
-            searchable
-            searchPlaceholder="搜索分组名称或说明..."
-            placeholder={groups.isPending ? '正在加载可用分组...' : '选择分组'}
-            disabled={groups.isPending}
-            className="full"
-            onChange={setGroup}
-          />
+          <div className="flat-group-header">
+            <span>分组</span>
+            {availableGroupList.length > 8 && (
+              <div className="flat-group-search">
+                <Search size={13} className="muted" />
+                <input
+                  type="text"
+                  aria-label="搜索分组"
+                  placeholder="筛选分组..."
+                  value={groupFilter}
+                  onChange={e => setGroupFilter(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
+
+          {groups.isPending ? (
+            <div className="flat-group-empty">正在加载可用分组...</div>
+          ) : vendorSections.length > 0 ? (
+            <div className="flat-group-picker" role="radiogroup" aria-label="分组">
+              {vendorSections.map((section, sectionIndex) => (
+                <div
+                  key={section.key}
+                  className={`vendor-section ${sectionIndex > 0 ? 'has-divider' : ''}`}
+                  data-vendor-section={section.key}
+                >
+                  <div className="vendor-section-header">
+                    <VendorIcon vendor={section.iconVendor} size={14} />
+                    <span>{section.label}</span>
+                    <span className="vendor-section-line" aria-hidden="true" />
+                  </div>
+                  <div className="flat-group-grid">
+                    {section.groups.map(g => {
+                      const isSelected = group === String(g.id)
+                      const isDisabled = g.status === 'maintenance' && key?.group_id !== g.id
+                      const rate =
+                        typeof userRates[String(g.id)] === 'number' ? userRates[String(g.id)] : g.rate_multiplier
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={isSelected}
+                          disabled={isDisabled}
+                          className={`flat-group-card ${isSelected ? 'selected' : ''}`}
+                          onClick={() => !isDisabled && setGroup(String(g.id))}
+                        >
+                          <div className="flat-group-card-head">
+                            <VendorIcon vendor={g.platform} size={15} />
+                            <strong>{g.name}</strong>
+                            {rate != null && <span className="route-rate">×{rate}</span>}
+                            {g.status === 'maintenance' && <Badge value="maintenance" />}
+                          </div>
+                          {g.description && <small className="flat-group-card-desc">{g.description}</small>}
+                          {isSelected && (
+                            <span className="flat-group-check" aria-hidden="true">
+                              <Check size={11} strokeWidth={3} />
+                            </span>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flat-group-empty">{groupFilter ? '未找到匹配的分组' : '暂无可用分组'}</div>
+          )}
         </div>
         <ErrorMessage error={groups.error} retry={() => groups.refetch()} />
         {selectedGroup?.status === 'maintenance' && <p className="muted small">该分组正在维护，暂时无法使用。</p>}
@@ -882,10 +1049,35 @@ function KeyEditor({
           </div>
         )}
 
-        {/* Quota Limit (Always visible, 0 = unlimited — Sub2API parity) */}
+        {/* Unified Quota Limits: Total + Daily / Weekly / Monthly + Optional 5h */}
         <div className="form-section">
-          <div className="field">
-            <span>额度上限 (USD)</span>
+          <div className="quota-section-head">
+            <div>
+              <strong>额度限制</strong>
+              <small className="muted" style={{ display: 'block', marginTop: 2 }}>
+                留空或填 0 表示不限制，可同时设置总额度及每日 / 每星期 / 每月上限
+              </small>
+            </div>
+            {hasAnyPeriodicLimit && key && (
+              <button
+                type="button"
+                disabled={action.busy}
+                onClick={() =>
+                  void action.run(async () => {
+                    await api(`/keys/${key.id}`, 'PUT', { reset_rate_limit_usage: true })
+                    await cache.invalidateQueries()
+                    notice('已重置周期限额用量')
+                  })
+                }
+              >
+                <RotateCcw size={13} />
+                重置周期用量
+              </button>
+            )}
+          </div>
+
+          <div className="field" style={{ marginTop: 12 }}>
+            <span>总额度上限 (USD)</span>
             <div className="input-prefix">
               <span>$</span>
               <input
@@ -894,14 +1086,13 @@ function KeyEditor({
                 min="0"
                 step="0.01"
                 value={quota}
-                onChange={e => setQuota(Number(e.target.value) || 0)}
+                onChange={e => setQuota(Math.max(0, Number(e.target.value) || 0))}
               />
             </div>
-            <small>填写 0 表示不限制此密钥总额度</small>
           </div>
 
           {key && key.quota > 0 && (
-            <div className="inline-usage-box">
+            <div className="inline-usage-box" style={{ marginBottom: 12 }}>
               <div>
                 <span className="small muted">已用额度</span>
                 <strong className="mono numeric">
@@ -924,56 +1115,100 @@ function KeyEditor({
               </button>
             </div>
           )}
-        </div>
 
-        {/* Rate Limit Section (Collapsible Switch — Sub2API parity) */}
-        <div className="form-section">
-          <Switch
-            label="速率限制"
-            hint="按 5 小时 / 1 天 / 7 天滑动窗口限制消费上限"
-            checked={enableRateLimit}
-            onChange={setEnableRateLimit}
-          />
-          {enableRateLimit && (
-            <div style={{ marginTop: 12 }}>
-              <div className="form-grid three">
-                {(['5 小时 (USD)', '1 天 (USD)', '7 天 (USD)'] as const).map((title, i) => (
-                  <div className="field" key={title}>
-                    <span>{title}</span>
-                    <div className="input-prefix">
-                      <span>$</span>
-                      <input
-                        aria-label={title}
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={limits[i]}
-                        onChange={e =>
-                          setLimits(old => old.map((v, j) => (i === j ? Math.max(0, Number(e.target.value) || 0) : v)))
-                        }
-                      />
-                    </div>
-                  </div>
-                ))}
+          <div className="form-grid three quota-periodic-grid">
+            <div className="field">
+              <span>每日限额 (USD)</span>
+              <div className="input-prefix">
+                <span>$</span>
+                <input
+                  aria-label="每日限额 (USD)"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={limit1d}
+                  onChange={e => setLimit1d(Math.max(0, Number(e.target.value) || 0))}
+                />
               </div>
-              {key && (key.rate_limit_5h > 0 || key.rate_limit_1d > 0 || key.rate_limit_7d > 0) && (
-                <button
-                  type="button"
-                  disabled={action.busy}
-                  onClick={() =>
-                    void action.run(async () => {
-                      await api(`/keys/${key.id}`, 'PUT', { reset_rate_limit_usage: true })
-                      await cache.invalidateQueries()
-                      notice('已重置速率限制窗口用量')
-                    })
-                  }
-                >
-                  <RotateCcw size={13} />
-                  重置速率限制用量
-                </button>
+              {key && key.rate_limit_1d > 0 && (
+                <small className="mono muted">
+                  已用 ${(key.usage_1d || 0).toFixed(2)} / ${key.rate_limit_1d.toFixed(2)}
+                </small>
               )}
             </div>
-          )}
+
+            <div className="field">
+              <span>每星期限额 (USD)</span>
+              <div className="input-prefix">
+                <span>$</span>
+                <input
+                  aria-label="每星期限额 (USD)"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={limit7d}
+                  onChange={e => setLimit7d(Math.max(0, Number(e.target.value) || 0))}
+                />
+              </div>
+              {key && key.rate_limit_7d > 0 && (
+                <small className="mono muted">
+                  已用 ${(key.usage_7d || 0).toFixed(2)} / ${key.rate_limit_7d.toFixed(2)}
+                </small>
+              )}
+            </div>
+
+            <div className="field">
+              <span>每月限额 (USD)</span>
+              <div className="input-prefix">
+                <span>$</span>
+                <input
+                  aria-label="每月限额 (USD)"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={limit30d}
+                  onChange={e => setLimit30d(Math.max(0, Number(e.target.value) || 0))}
+                />
+              </div>
+              {key && (key.rate_limit_30d || 0) > 0 && (
+                <small className="mono muted">
+                  已用 ${(key.usage_30d || 0).toFixed(2)} / ${(key.rate_limit_30d || 0).toFixed(2)}
+                </small>
+              )}
+            </div>
+          </div>
+
+          <div className="quota-extra-toggle">
+            <button
+              type="button"
+              className="text-link small"
+              onClick={() => setShow5hLimit(v => !v)}
+            >
+              {show5hLimit ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              更多：5 小时滚动限额
+            </button>
+            {show5hLimit && (
+              <div className="field" style={{ marginTop: 8, maxWidth: 220 }}>
+                <span>5 小时限额 (USD)</span>
+                <div className="input-prefix">
+                  <span>$</span>
+                  <input
+                    aria-label="5 小时限额 (USD)"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={limit5h}
+                    onChange={e => setLimit5h(Math.max(0, Number(e.target.value) || 0))}
+                  />
+                </div>
+                {key && key.rate_limit_5h > 0 && (
+                  <small className="mono muted">
+                    已用 ${(key.usage_5h || 0).toFixed(2)} / ${key.rate_limit_5h.toFixed(2)}
+                  </small>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* IP Restriction Section (Collapsible Switch — Sub2API parity) */}

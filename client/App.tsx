@@ -8,6 +8,7 @@ import {
   Bell,
   Boxes,
   Check,
+  ChevronDown,
   CircleHelp,
   Compass,
   Copy,
@@ -61,7 +62,7 @@ import {
   type ReleaseInfo,
 } from './UpdateCenter'
 
-type NavSectionId = 'workspace' | 'ecosystem' | 'account'
+type NavSectionId = 'common' | 'ecosystem' | 'checks' | 'account'
 type NavTone = 'coral' | 'indigo' | 'emerald' | 'amber' | 'violet' | 'blue' | 'cyan' | 'rose' | 'teal' | 'slate'
 
 interface NavPageDef {
@@ -69,32 +70,50 @@ interface NavPageDef {
   label: string
   subtitle: string
   icon: typeof House
-  section: NavSectionId
+  section: NavSectionId | 'quick'
   tone: NavTone
   badge?: string
 }
 
-const NAV_SECTIONS: { id: NavSectionId; label: string }[] = [
-  { id: 'workspace', label: '核心工作台' },
+const NAV_SECTIONS: { id: NavSectionId; label: string; collapsible?: boolean }[] = [
+  { id: 'common', label: '常用功能' },
   { id: 'ecosystem', label: '创作与生态' },
-  { id: 'account', label: '额度与服务' },
+  { id: 'checks', label: '渠道与检测', collapsible: true },
+  { id: 'account', label: '支持与账户' },
 ]
 
 const pages: NavPageDef[] = [
-  { id: 'dashboard', label: '概览', subtitle: '账户余额、消费趋势与平台配额', icon: House, section: 'workspace', tone: 'coral' },
-  { id: 'models', label: '模型广场', subtitle: '可用模型、实时倍率与场景估价', icon: Boxes, section: 'workspace', tone: 'indigo' },
-  { id: 'channels', label: '渠道状态', subtitle: '6 小时线路健康度与响应延迟', icon: Radio, section: 'workspace', tone: 'emerald' },
-  { id: 'trace', label: 'GPT分组降智检测', subtitle: '最近 24 小时官方问答与生图核验', icon: Sparkles, section: 'workspace', tone: 'amber' },
-  { id: 'detector', label: '模型指纹检测', subtitle: '数字指纹核验 API 真实模型身份', icon: Fingerprint, section: 'workspace', tone: 'violet' },
-  { id: 'keys', label: 'API 密钥', subtitle: '密钥凭证、分组路由与一键接入', icon: KeyRound, section: 'workspace', tone: 'blue' },
-  { id: 'usage', label: '用量记录', subtitle: '调用明细、错误排查与 CSV 导出', icon: Activity, section: 'workspace', tone: 'cyan' },
+  // Top quick credit actions (rendered as compact 2-button bar at top of sidebar)
+  { id: 'purchase', label: '购买额度', subtitle: 'Ravenai 官方额度商店', icon: Wallet, section: 'quick', tone: 'amber' },
+  { id: 'redeem', label: '兑换额度', subtitle: '兑换卡密、活动额度与订阅套餐', icon: Gift, section: 'quick', tone: 'rose' },
+  // Core high-frequency workflow
+  { id: 'dashboard', label: '概览', subtitle: '账户余额、消费趋势与平台配额', icon: House, section: 'common', tone: 'coral' },
+  { id: 'keys', label: 'API 密钥', subtitle: '密钥凭证、分组路由与一键接入', icon: KeyRound, section: 'common', tone: 'blue' },
+  { id: 'usage', label: '用量记录', subtitle: '调用明细、错误排查与 CSV 导出', icon: Activity, section: 'common', tone: 'cyan' },
+  { id: 'models', label: '模型广场', subtitle: '可用模型、实时倍率与场景估价', icon: Boxes, section: 'common', tone: 'indigo' },
+  // Studio & ecosystem
   { id: 'studio', label: '生图平台', subtitle: '创作工作台、图片编辑与作品库', icon: Image, section: 'ecosystem', tone: 'rose', badge: 'Nova' },
   { id: 'ecosystem', label: '应用推荐', subtitle: '精选支持 Ravenai 中转接入的开源生态工具', icon: Compass, section: 'ecosystem', tone: 'teal', badge: '4 款' },
-  { id: 'purchase', label: '购买额度', subtitle: 'Ravenai 官方额度商店', icon: Wallet, section: 'account', tone: 'amber' },
-  { id: 'redeem', label: '兑换额度', subtitle: '兑换卡密、活动额度与订阅套餐', icon: Gift, section: 'account', tone: 'coral' },
+  // Channel status & verification checks (collapsible, expanded by default)
+  { id: 'channels', label: '渠道状态', subtitle: '6 小时线路健康度与响应延迟', icon: Radio, section: 'checks', tone: 'emerald' },
+  { id: 'trace', label: 'GPT分组降智检测', subtitle: '最近 24 小时官方问答与生图核验', icon: Sparkles, section: 'checks', tone: 'amber' },
+  { id: 'detector', label: '模型指纹检测', subtitle: '数字指纹核验 API 真实模型身份', icon: Fingerprint, section: 'checks', tone: 'violet' },
+  // Support & account
   { id: 'support', label: '支持工单', subtitle: '技术支持与历史工单对话', icon: MessageSquare, section: 'account', tone: 'emerald' },
   { id: 'profile', label: '我的账号', subtitle: '个人资料与订阅套餐', icon: UserRound, section: 'account', tone: 'slate' },
 ]
+
+const NAV_COLLAPSED_KEY = 'ravenai-nav-collapsed-sections'
+function loadCollapsedSections(): string[] {
+  try {
+    const raw = localStorage.getItem(NAV_COLLAPSED_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []
+  } catch {
+    return []
+  }
+}
 
 export default function App() {
   const [state, setState] = useState<ClientState | null>(null)
@@ -122,6 +141,14 @@ export default function App() {
     () => localStorage.getItem(SKIPPED_VERSION_STORAGE_KEY) || '',
   )
   const [maximized, setMaximized] = useState(false)
+  const [collapsedSections, setCollapsedSections] = useState<string[]>(loadCollapsedSections)
+  const toggleSection = (id: NavSectionId) => {
+    setCollapsedSections(prev => {
+      const next = prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id]
+      try { localStorage.setItem(NAV_COLLAPSED_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+      return next
+    })
+  }
   const isDesktopWindow =
     typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window && !('qa' in window)
   const action = useAction()
@@ -464,6 +491,24 @@ export default function App() {
                 </div>
 
                 <nav aria-label="主要导航" className="sidebar-nav">
+                  <div className="sidebar-quick-credits">
+                    {pages
+                      .filter(p => p.section === 'quick')
+                      .map(item => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-label={item.label}
+                          title={item.label}
+                          className={`quick-credit-btn ${item.id === 'purchase' ? 'quick-credit-primary' : 'quick-credit-secondary'} ${page === item.id ? 'active' : ''}`}
+                          onClick={() => setPage(item.id)}
+                        >
+                          <item.icon size={14} aria-hidden="true" />
+                          <span className="nav-label">{item.label}</span>
+                        </button>
+                      ))}
+                  </div>
+
                   {NAV_SECTIONS.map(section => {
                     const sectionItems = pages.filter(
                       p =>
@@ -471,33 +516,48 @@ export default function App() {
                         (!['models', 'channels'].includes(p.id) || settings.model_plaza_enabled !== false),
                     )
                     if (!sectionItems.length) return null
+                    const isSectionActive = sectionItems.some(item => item.id === page)
+                    const isExpanded = !section.collapsible || !collapsedSections.includes(section.id) || isSectionActive
                     return (
                       <div key={section.id} className="nav-section">
-                        <div className="nav-section-title">{section.label}</div>
-                        {sectionItems.map(item => (
+                        {section.collapsible ? (
                           <button
-                            key={item.id}
-                            aria-label={item.label}
-                            title={item.label}
-                            data-tone={item.tone}
-                            className={page === item.id ? 'active' : ''}
-                            onClick={() => {
-                              if (item.id === 'models') setModelGroup('')
-                              setPage(item.id)
-                            }}
+                            type="button"
+                            className="nav-section-title nav-section-toggle"
+                            aria-expanded={isExpanded}
+                            onClick={() => toggleSection(section.id)}
                           >
-                            <span className="nav-icon-tile" aria-hidden="true">
-                              <item.icon size={14} />
-                            </span>
-                            <span className="nav-label">{item.label}</span>
-                            {item.badge && (
-                              <span className="nav-badge" aria-hidden="true">
-                                {item.badge}
-                              </span>
-                            )}
-                            {item.id === 'support' && unreadTickets > 0 && <i className="nav-dot" aria-hidden="true" />}
+                            <span>{section.label}</span>
+                            <ChevronDown size={12} className={`nav-section-chevron ${isExpanded ? '' : 'collapsed'}`} aria-hidden="true" />
                           </button>
-                        ))}
+                        ) : (
+                          <div className="nav-section-title">{section.label}</div>
+                        )}
+                        {isExpanded &&
+                          sectionItems.map(item => (
+                            <button
+                              key={item.id}
+                              aria-label={item.label}
+                              title={item.label}
+                              data-tone={item.tone}
+                              className={page === item.id ? 'active' : ''}
+                              onClick={() => {
+                                if (item.id === 'models') setModelGroup('')
+                                setPage(item.id)
+                              }}
+                            >
+                              <span className="nav-icon-tile" aria-hidden="true">
+                                <item.icon size={14} />
+                              </span>
+                              <span className="nav-label">{item.label}</span>
+                              {item.badge && (
+                                <span className="nav-badge" aria-hidden="true">
+                                  {item.badge}
+                                </span>
+                              )}
+                              {item.id === 'support' && unreadTickets > 0 && <i className="nav-dot" aria-hidden="true" />}
+                            </button>
+                          ))}
                       </div>
                     )
                   })}
