@@ -104,6 +104,19 @@ function periodicTone(used: number, limit: number) {
   return ''
 }
 
+function shortDateTime(value?: string | null) {
+  if (!value) return '--'
+  const ts = Date.parse(value)
+  if (!Number.isFinite(ts)) return date(value)
+  return new Date(ts).toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
+
 const STATUS_FILTER_OPTIONS: SelectOptionItem[] = [
   { value: '', label: '全部状态' },
   { value: 'active', label: '正常' },
@@ -141,23 +154,35 @@ export default function Keys({
     <>
       <section className="endpoint-panel" aria-label="API 接入端点">
         <div className="endpoint-panel-head">
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-            <Link2 size={14} />
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <span className="endpoint-head-icon" aria-hidden="true">
+              <Link2 size={13} />
+            </span>
             API 接入地址
           </span>
-          <span className="small muted">OpenAI 含 /v1 · Anthropic 不含 /v1</span>
+          <span className="endpoint-head-hint">OpenAI 含 /v1 · Anthropic 不含 /v1</span>
         </div>
         <div className="endpoint-panel-rows">
           <div className="endpoint-item">
             <div>
-              <span>OpenAI / Codex 兼容格式</span>
+              <span className="endpoint-proto-label">
+                <span className="endpoint-proto-badge is-openai" aria-hidden="true">
+                  <VendorIcon vendor="openai" size={11} />
+                </span>
+                OpenAI / Codex 兼容格式
+              </span>
               <code>{ep.openai}</code>
             </div>
             <CopyButton text={ep.openai} label="复制 OpenAI 端点" />
           </div>
           <div className="endpoint-item">
             <div>
-              <span>Anthropic / Claude Code 格式</span>
+              <span className="endpoint-proto-label">
+                <span className="endpoint-proto-badge is-anthropic" aria-hidden="true">
+                  <VendorIcon vendor="anthropic" size={11} />
+                </span>
+                Anthropic / Claude Code 格式
+              </span>
               <code>{ep.anthropic}</code>
             </div>
             <CopyButton text={ep.anthropic} label="复制 Anthropic 端点" />
@@ -216,7 +241,7 @@ export default function Keys({
         ) : (
           <>
             <div className="table-scroll">
-              <table>
+              <table className="keys-table">
                 <thead>
                   <tr>
                     <th>名称 / 密钥</th>
@@ -297,7 +322,9 @@ export default function Keys({
                             )}
                           </div>
                         </td>
-                        <td className="muted small mono">{date(key.last_used_at)}</td>
+                        <td className="muted small mono" style={{ whiteSpace: 'nowrap' }} title={date(key.last_used_at)}>
+                          {shortDateTime(key.last_used_at)}
+                        </td>
                         <td>
                           <div className="row-actions">
                             <button
@@ -450,6 +477,7 @@ function InlineGroupPicker({
       <button
         type="button"
         className={`group-picker-btn ${open ? 'open' : ''}`}
+        data-vendor={currentGroup ? vendorKeyOf(currentGroup.platform) : 'other'}
         aria-label={`切换分组：${apiKey.name}`}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -461,10 +489,14 @@ function InlineGroupPicker({
           setOpen(true)
         }}
       >
-        {currentGroup && <VendorIcon vendor={currentGroup.platform} size={14} />}
+        {currentGroup && (
+          <span className="group-picker-icon" aria-hidden="true">
+            <VendorIcon vendor={currentGroup.platform} size={13} />
+          </span>
+        )}
         <span className="group-picker-name">{currentGroup?.name || '默认分组'}</span>
         {currentRate != null && <span className="route-rate">×{currentRate}</span>}
-        {saving ? <LoaderCircle size={13} className="spin muted" /> : <ChevronRight size={13} className="muted" />}
+        {saving ? <LoaderCircle size={13} className="spin muted" /> : <ChevronRight size={13} className="group-picker-chevron" />}
       </button>
 
       {open && (
@@ -503,10 +535,14 @@ function InlineGroupPicker({
                   key={section.key}
                   className={`vendor-section ${sectionIndex > 0 ? 'has-divider' : ''}`}
                   data-vendor-section={section.key}
+                  data-vendor={section.key}
                 >
                   <div className="vendor-section-header">
-                    <VendorIcon vendor={section.iconVendor} size={14} />
-                    <span>{section.label}</span>
+                    <span className="vendor-section-icon" aria-hidden="true">
+                      <VendorIcon vendor={section.iconVendor} size={13} />
+                    </span>
+                    <span className="vendor-section-title">{section.label}</span>
+                    <span className="vendor-section-badge">{section.groups.length}</span>
                     <span className="vendor-section-line" aria-hidden="true" />
                   </div>
                   <div className="flat-group-rows">
@@ -522,6 +558,7 @@ function InlineGroupPicker({
                           role="option"
                           aria-selected={selected}
                           disabled={disabled}
+                          data-vendor={vendorKeyOf(g.platform)}
                           className={`flat-group-row ${selected ? 'selected' : ''}`}
                           onClick={() => void selectGroup(g)}
                         >
@@ -867,7 +904,7 @@ function KeyEditor({
           })
         }}
       >
-        <div className={key ? 'key-name-status-grid' : ''}>
+        <div className={`form-card ${key ? 'key-name-status-grid' : ''}`}>
           <Field label="名称">
             <input
               required
@@ -923,10 +960,14 @@ function KeyEditor({
                   key={section.key}
                   className={`vendor-section ${sectionIndex > 0 ? 'has-divider' : ''}`}
                   data-vendor-section={section.key}
+                  data-vendor={section.key}
                 >
                   <div className="vendor-section-header">
-                    <VendorIcon vendor={section.iconVendor} size={14} />
-                    <span>{section.label}</span>
+                    <span className="vendor-section-icon" aria-hidden="true">
+                      <VendorIcon vendor={section.iconVendor} size={13} />
+                    </span>
+                    <span className="vendor-section-title">{section.label}</span>
+                    <span className="vendor-section-badge">{section.groups.length}</span>
                     <span className="vendor-section-line" aria-hidden="true" />
                   </div>
                   <div className="flat-group-rows">
@@ -942,6 +983,7 @@ function KeyEditor({
                           role="radio"
                           aria-checked={isSelected}
                           disabled={isDisabled}
+                          data-vendor={vendorKeyOf(g.platform)}
                           className={`flat-group-row ${isSelected ? 'selected' : ''}`}
                           onClick={() => !isDisabled && setGroup(String(g.id))}
                         >

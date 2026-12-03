@@ -122,15 +122,20 @@ function LatencySparkline({
     y: 23 - (v / max) * 15,
   }))
   const path = points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
+  const areaPath =
+    points.length > 1
+      ? `${path} L${points[points.length - 1].x.toFixed(1)},27 L${points[0].x.toFixed(1)},27 Z`
+      : ''
   const lastY = points[points.length - 1]?.y ?? 14
 
   return (
     <span className="latency-reading" data-state={state} title="模型平均延迟的中位数（基于最新监测快照）">
       {samples.length > 0 ? (
         <svg className="latency-svg" viewBox="0 0 120 28" aria-hidden="true">
-          {samples.length > 1 && <path d={path} fill="none" stroke="currentColor" strokeWidth="1.6" />}
-          <circle cx="114" cy={lastY} r="6" fill="currentColor" opacity="0.18" />
-          <circle cx="114" cy={lastY} r="2.6" fill="currentColor" />
+          {areaPath && <path d={areaPath} fill="currentColor" opacity="0.12" />}
+          {samples.length > 1 && <path d={path} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}
+          <circle cx="114" cy={lastY} r="6" fill="currentColor" opacity="0.2" />
+          <circle cx="114" cy={lastY} r="2.8" fill="currentColor" />
         </svg>
       ) : (
         <span className="latency-svg" />
@@ -302,7 +307,9 @@ export default function ChannelStatus({ onModels }: { onModels: (group: string) 
                         onClick={() => toggle(row.group.id)}
                       >
                         {isOpen ? <ChevronDown size={15} className="muted" /> : <ChevronRight size={15} className="muted" />}
-                        <VendorIcon vendor={row.group.platform} size={17} />
+                        <span className="channel-vendor-tile" data-vendor={row.group.platform.toLowerCase()} aria-hidden="true">
+                          <VendorIcon vendor={row.group.platform} size={16} />
+                        </span>
                         <span>
                           <strong>{row.group.name}</strong>
                           <small>

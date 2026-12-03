@@ -75,6 +75,8 @@ test('account keeps profile and subscriptions without requesting removed referra
 test('key create, edit, setup drawer, and delete require the expected form and confirmation', async ({ page }) => {
   await setup(page); await page.goto('/')
   await page.getByRole('navigation', { name: '主要导航' }).getByRole('button', { name: 'API 密钥', exact: true }).click()
+  await expect(page.locator('.keys-table')).toBeVisible()
+  expect(await page.locator('.table-scroll').first().evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy()
   await page.getByRole('button', { name: '创建密钥', exact: true }).click()
   await page.getByLabel('名称', { exact: true }).fill('验收创建的密钥')
   const groupRadiogroup = page.getByRole('radiogroup', { name: '分组' })
